@@ -27,46 +27,17 @@ cc_library_shared {
         "-Werror",
         "-Wno-error=unused-parameter",
         "-Wno-unused-parameter",
-    ] + select(soong_config_variable("tinyhal", "tinycompress_tstamp_long"), {
-        true: ["-DTINYCOMPRESS_TSTAMP_IS_LONG"],
-        default: [],
-    }) + select(soong_config_variable("tinyhal", "tinyhal_compress_playback"), {
-        true: ["-DTINYHAL_COMPRESS_PLAYBACK"],
-        default: [],
-    }) + select(soong_config_variable("tinyhal", "voice_recof_req_sthal"), {
-        true: ["-DENABLE_STHAL_STREAMS"],
-        default: [],
-    }) + select(soong_config_variable("tinyhal", "out_period_size_default"), {
-        any @ flag_val: ["-DOUT_PERIOD_SIZE_DEFAULT=" + flag_val],
-        default: ["-DOUT_PERIOD_SIZE_DEFAULT=256"],
-    }) + select(soong_config_variable("tinyhal", "out_period_count_default"), {
-        any @ flag_val: ["-DOUT_PERIOD_COUNT_DEFAULT=" + flag_val],
-        default: ["-DOUT_PERIOD_COUNT_DEFAULT=4"],
-    }) + select(soong_config_variable("tinyhal", "out_channel_mask_default"), {
-        any @ flag_val: ["-DOUT_CHANNEL_MASK_DEFAULT=" + flag_val],
-        default: ["-DOUT_CHANNEL_MASK_DEFAULT=AUDIO_CHANNEL_OUT_STEREO"],
-    }) + select(soong_config_variable("tinyhal", "out_channel_count_default"), {
-        any @ flag_val: ["-DOUT_CHANNEL_COUNT_DEFAULT=" + flag_val],
-        default: ["-DOUT_CHANNEL_COUNT_DEFAULT=2"],
-    }) + select(soong_config_variable("tinyhal", "out_rate_default"), {
-        any @ flag_val: ["-DOUT_RATE_DEFAULT=" + flag_val],
-        default: ["-DOUT_RATE_DEFAULT=44100"],
-    }) + select(soong_config_variable("tinyhal", "in_period_size_default"), {
-        any @ flag_val: ["-DIN_PERIOD_SIZE_DEFAULT=" + flag_val],
-        default: ["-DIN_PERIOD_SIZE_DEFAULT=256"],
-    }) + select(soong_config_variable("tinyhal", "in_period_count_default"), {
-        any @ flag_val: ["-DIN_PERIOD_COUNT_DEFAULT=" + flag_val],
-        default: ["-DIN_PERIOD_COUNT_DEFAULT=4"],
-    }) + select(soong_config_variable("tinyhal", "in_channel_mask_default"), {
-        any @ flag_val: ["-DIN_CHANNEL_MASK_DEFAULT=" + flag_val],
-        default: ["-DIN_CHANNEL_MASK_DEFAULT=AUDIO_CHANNEL_IN_MONO"],
-    }) + select(soong_config_variable("tinyhal", "in_channel_count_default"), {
-        any @ flag_val: ["-DIN_CHANNEL_COUNT_DEFAULT=" + flag_val],
-        default: ["-DIN_CHANNEL_COUNT_DEFAULT=1"],
-    }) + select(soong_config_variable("tinyhal", "in_rate_default"), {
-        any @ flag_val: ["-DIN_RATE_DEFAULT=" + flag_val],
-        default: ["-DIN_RATE_DEFAULT=44100"],
-    }),
+        "-DOUT_PERIOD_SIZE_DEFAULT=256",
+        "-DOUT_PERIOD_COUNT_DEFAULT=4",
+        "-DOUT_CHANNEL_MASK_DEFAULT=AUDIO_CHANNEL_OUT_STEREO",
+        "-DOUT_CHANNEL_COUNT_DEFAULT=2",
+        "-DOUT_RATE_DEFAULT=44100",
+        "-DIN_PERIOD_SIZE_DEFAULT=256",
+        "-DIN_PERIOD_COUNT_DEFAULT=4",
+        "-DIN_CHANNEL_MASK_DEFAULT=AUDIO_CHANNEL_IN_MONO",
+        "-DIN_CHANNEL_COUNT_DEFAULT=1",
+        "-DIN_RATE_DEFAULT=44100",
+    ],
     shared_libs: [
         "libaudiohalcm",
         "libaudioutils",
@@ -79,12 +50,8 @@ cc_library_shared {
         "libtinyalsav2",
         "libtinycompress",
         "libutils",
-    ] + select(soong_config_variable("tinyhal", "voice_recof_req_sthal"), {
-        true: ["libscc_audio"],
-        default: [],
-    }),
+    ],
     header_libs: [
-        "libtinyalsav2_headers",
         "tinyhal_headers",
     ],
     static_libs: [
