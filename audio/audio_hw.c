@@ -128,6 +128,10 @@ struct audio_device {
     /* Gains of the call volume controls before the call, see below */
     int voice_gain[8];
     bool voice_gain_saved;
+
+    /* Stereo over the loudspeaker and the earpiece, see out_pcm_rotate() */
+    bool stereo_speaker;
+    int rotation;
 };
 
 struct stream_out_pcm;
@@ -183,6 +187,9 @@ struct stream_out_pcm {
     int hw_channel_count;       /* Actual number of output channels */
     unsigned int frames_written;
     struct timespec timestamp;
+
+    int16_t *rotate_buf;        /* see out_pcm_rotate() */
+    size_t rotate_buf_bytes;
 };
 
 #ifdef TINYHAL_COMPRESS_PLAYBACK
@@ -862,6 +869,55 @@ static int get_pcm_timestamp(struct pcm* pcm, uint32_t sample_rate,
     return ret;
 }
 
+/*
+ * A phone that plays stereo over its loudspeaker and its earpiece has one
+ * of them at each end: the config file routes the first channel to the
+ * loudspeaker at the bottom and the second one to the earpiece at the top
+ * (set "stereo speaker" on the global stream). Which of them is the left
+ * one depends on how the phone is held, the framework tells with the
+ * "rotation" parameter:
+ *
+ *   0       upright, they are above each other: the earpiece plays the
+ *           left channel by choice
+ *   90      the top is on the left: the earpiece plays the left channel
+ *   180     upside down: the earpiece plays the right channel
+ *   270     the top is on the right: the earpiece plays the right channel
+ *
+ * Only streams that play on the loudspeaker alone are touched, a headset
+ * that rings along keeps its channels.
+ */
+static const void *out_pcm_rotate(struct stream_out_pcm *out, const void *buffer,
+                                  size_t bytes)
+{
+    const struct audio_device *adev = out->common.dev;
+    const int16_t *src = buffer;
+    size_t i, samples = bytes / sizeof(int16_t);
+    int rotation = adev->rotation;
+    int16_t *dst;
+
+    if (!adev->stereo_speaker || rotation == 180 || rotation == 270 ||
+        out->hw_channel_count != 2 || out->common.channel_count != 2 ||
+        out->common.format != AUDIO_FORMAT_PCM_16_BIT ||
+        get_current_routes(out->common.hw) != AUDIO_DEVICE_OUT_SPEAKER)
+        return buffer;
+
+    if (out->rotate_buf_bytes < bytes) {
+        dst = realloc(out->rotate_buf, bytes);
+        if (!dst)
+            return buffer;
+        out->rotate_buf = dst;
+        out->rotate_buf_bytes = bytes;
+    }
+    dst = out->rotate_buf;
+
+    for (i = 0; i + 1 < samples; i += 2) {
+        dst[i] = src[i + 1];
+        dst[i + 1] = src[i];
+    }
+
+    return dst;
+}
+
 static ssize_t out_pcm_write(struct audio_stream_out *stream, const void *buffer,
                              size_t bytes)
 {
@@ -889,6 +945,8 @@ static ssize_t out_pcm_write(struct audio_stream_out *stream, const void *buffer
         }
         out->common.standby = false;
     }
+
+    buffer = out_pcm_rotate(out, buffer, bytes);
 
     ret = pcm_write(out->pcm, buffer, bytes);
     ALOGV_IF(ret < 0, "out_pcm_write: pcm_write failed: %d", ret);
@@ -948,7 +1006,10 @@ static int out_pcm_get_presentation_position(const struct audio_stream_out *stre
 
 static void do_close_out_pcm(struct audio_stream_out *stream)
 {
+    struct stream_out_pcm *out = (struct stream_out_pcm *)stream;
+
     out_pcm_standby(&stream->common);
+    free(out->rotate_buf);
     do_close_out_common(stream);
 }
 
@@ -2453,6 +2514,12 @@ static int adev_set_parameters(struct audio_hw_device *dev, const char *kvpairs)
 
     parms = str_parms_create_str(kvpairs);
     if (parms) {
+        int rotation;
+
+        /* The streams read it as they write, a stale value does no harm */
+        if (str_parms_get_int(parms, "rotation", &rotation) >= 0)
+            adev->rotation = rotation;
+
         pthread_mutex_lock(&adev->lock);
         voice_set_parameters_l(adev, parms);
         pthread_mutex_unlock(&adev->lock);
@@ -2863,6 +2930,13 @@ static int adev_open(const hw_module_t *module, const char *name,
 
     adev->global_stream = get_named_stream(adev->cm, "global");
     adev->voice_volume = 1.0f;
+    if (adev->global_stream) {
+        uint32_t stereo_speaker = 0;
+
+        get_stream_constant_uint32(adev->global_stream, "stereo speaker",
+                                   &stereo_speaker);
+        adev->stereo_speaker = stereo_speaker != 0;
+    }
 
     *device = &adev->hw_device.common;
 
